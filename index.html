@@ -443,7 +443,7 @@ int main() {
 
       const rpm = (omega * 60) / (2 * Math.PI);
       const pistonTorque = Math.min(250, (K_t * Math.abs(current)) * G);
-      const overloaded = tempC > 110 || (Math.abs(current) > 26 && rpm < 80);
+      const overloaded = tempC > 135 || (Math.abs(current) > 42 && rpm < 40);
 
       ui.overloadBanner.classList.toggle("show", overloaded);
       ui.appRoot.classList.toggle("shake", overloaded && !paused);
