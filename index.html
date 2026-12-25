@@ -86,9 +86,21 @@
       background: #060a12;
       border: 1px solid #16243d;
     }
-    #simCanvas { height: 390px; }
-    #scopeCanvas { height: 185px; margin-top: 10px; }
-
+    #simCanvas {
+  width: 100%;
+  aspect-ratio: 900 / 390;
+  height: auto;
+  min-height: 210px;
+  max-height: 390px;
+}
+#scopeCanvas {
+  width: 100%;
+  aspect-ratio: 900 / 185;
+  height: auto;
+  min-height: 120px;
+  max-height: 185px;
+  margin-top: 10px;
+}
     .controls { display: grid; gap: 11px; }
     .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .control-row {
@@ -480,68 +492,94 @@ int main() {
         simCtx.beginPath(); simCtx.moveTo(0, y); simCtx.lineTo(simCanvas.width, y); simCtx.stroke();
       }
 
+      // Responsive internal resolution synced to container width
+      const targetW = Math.max(360, Math.min(900, Math.round(simCanvas.clientWidth || 900)));
+      const targetH = Math.round(targetW * (390 / 900));
+      if (simCanvas.width !== targetW || simCanvas.height !== targetH) {
+        simCanvas.width = targetW;
+        simCanvas.height = targetH;
+      }
+
+      const s = targetW / 900; // scale factor for mobile & desktop
+      simCtx.clearRect(0, 0, targetW, targetH);
+
+      // Grid
+      simCtx.strokeStyle = "rgba(56, 189, 248, 0.07)";
+      const gridStep = Math.max(18, 36 * s);
+      for (let x = 0; x < targetW; x += gridStep) {
+        simCtx.beginPath(); simCtx.moveTo(x, 0); simCtx.lineTo(x, targetH); simCtx.stroke();
+      }
+      for (let y = 0; y < targetH; y += gridStep) {
+        simCtx.beginPath(); simCtx.moveTo(0, y); simCtx.lineTo(targetW, y); simCtx.stroke();
+      }
+
+      simCtx.save();
+      simCtx.scale(s, s);
+
       // 1. DC Motor
       const heatGlow = Math.min(0.65, heatW / 650);
       simCtx.fillStyle = `rgba(239, 68, 68, ${heatGlow * 0.45})`;
       simCtx.strokeStyle = overloaded ? "#ef4444" : "#38bdf8";
       simCtx.lineWidth = 2;
-      simCtx.fillRect(55, 110, 170, 170);
-      simCtx.strokeRect(55, 110, 170, 170);
+      simCtx.fillRect(36, 115, 145, 160);
+      simCtx.strokeRect(36, 115, 145, 160);
       simCtx.fillStyle = "#e6eefc";
       simCtx.font = "12px monospace";
-      simCtx.fillText("DC MOTOR (BEE)", 70, 98);
+      simCtx.fillText("DC MOTOR (BEE)", 48, 100);
 
       // Rotor spokes
       simCtx.save();
-      simCtx.translate(140, 195);
+      simCtx.translate(108, 195);
       simCtx.rotate(theta * G);
       simCtx.strokeStyle = "#f59e0b";
       simCtx.lineWidth = 4;
       for (let i = 0; i < 4; i++) {
         const a = (i * Math.PI) / 2;
-        simCtx.beginPath(); simCtx.moveTo(0, 0); simCtx.lineTo(Math.cos(a) * 52, Math.sin(a) * 52); simCtx.stroke();
+        simCtx.beginPath(); simCtx.moveTo(0, 0); simCtx.lineTo(Math.cos(a) * 46, Math.sin(a) * 46); simCtx.stroke();
       }
       simCtx.restore();
 
       // 2. Gearbox
       simCtx.fillStyle = "#e6eefc";
-      simCtx.fillText("GEARBOX (BME)", 335, 98);
-      drawGear(simCtx, 320, 195, 42, 10, theta * G, "#38bdf8");
-      drawGear(simCtx, 425, 195, 42 * Math.min(1.65, 0.8 + G * 0.16), 14, -theta, "#22c55e");
+      simCtx.fillText("GEARBOX (BME)", 250, 100);
+      drawGear(simCtx, 255, 195, 38, 10, theta * G, "#38bdf8");
+      drawGear(simCtx, 355, 195, 38 * Math.min(1.5, 0.8 + G * 0.14), 14, -theta, "#22c55e");
 
-      // 3. Slider-Crank Piston
-      const crankCx = 610;
+      // 3. Slider-Crank Piston (clamped safely inside 900 virtual width)
+      const crankCx = 530;
       const crankCy = 195;
-      const crankR = Rmm * 0.95;
-      const rodL = 135;
+      const crankR = Math.min(54, Rmm * 0.78);
+      const rodL = 115;
       const pinX = crankCx + Math.cos(theta) * crankR;
       const pinY = crankCy + Math.sin(theta) * crankR;
-      const dy = pinY - crankCy;
-      const pistonX = crankCx + Math.sqrt(Math.max(10, rodL * rodL - dy * dy));
+      const dy = Math.max(-rodL + 8, Math.min(rodL - 8, pinY - crankCy));
+      const pistonX = crankCx + Math.sqrt(rodL * rodL - dy * dy);
 
       simCtx.fillStyle = "#e6eefc";
-      simCtx.fillText("SLIDER-CRANK PISTON", 575, 98);
+      simCtx.fillText("SLIDER-CRANK PISTON", 495, 100);
       simCtx.strokeStyle = "#64748b";
       simCtx.lineWidth = 2;
       simCtx.beginPath(); simCtx.arc(crankCx, crankCy, crankR, 0, Math.PI * 2); simCtx.stroke();
 
-      // Connecting rod
-      simCtx.strokeStyle = "#f59e0b";
-      simCtx.lineWidth = 6;
+      // Connecting rod (always visible & high contrast)
+      simCtx.strokeStyle = "#fbbf24";
+      simCtx.lineWidth = 7;
+      simCtx.lineCap = "round";
       simCtx.beginPath(); simCtx.moveTo(pinX, pinY); simCtx.lineTo(pistonX, crankCy); simCtx.stroke();
+
+      // Crank pin & wrist pin joints
+      simCtx.fillStyle = "#f8fafc";
+      simCtx.beginPath(); simCtx.arc(pinX, pinY, 5, 0, Math.PI * 2); simCtx.fill();
+      simCtx.beginPath(); simCtx.arc(pistonX, crankCy, 5, 0, Math.PI * 2); simCtx.fill();
 
       // Cylinder & Piston
       simCtx.strokeStyle = "#94a3b8";
-      simCtx.lineWidth = 2;
-      simCtx.strokeRect(720, crankCy - 42, 130, 84);
+      simCtx.lineWidth = 2.5;
+      simCtx.strokeRect(655, crankCy - 44, 185, 88);
       simCtx.fillStyle = "#38bdf8";
-      simCtx.fillRect(pistonX - 18, crankCy - 30, 36, 60);
+      simCtx.fillRect(pistonX - 18, crankCy - 32, 36, 64);
 
-      // Oscilloscope
-      scopeCtx.clearRect(0, 0, scopeCanvas.width, scopeCanvas.height);
-      scopeCtx.fillStyle = "#94a3b8";
-      scopeCtx.font = "11px monospace";
-      scopeCtx.fillText("LIVE TELEMETRY — Cyan: Current (A) | Amber: Back-EMF (V) | Green: Piston Phase", 12, 18);
+      simCtx.restore();
 
       const drawTrace = (arr, color, scale) => {
         scopeCtx.strokeStyle = color;
