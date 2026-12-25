@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mechatronics Digital Twin v2.0 — BEE + BME + Physics Simulator</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0e1626;
+      --panel-2: #131e33;
+      --border: #1e3050;
+      --text: #e6eefc;
+      --muted: #8ea3c4;
+      --cyan: #38bdf8;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --green: #22c55e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at top, #0f1b33 0%, var(--bg) 65%);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      min-height: 100vh;
+      padding: 14px;
+    }
+    .app { max-width: 1380px; margin: 0 auto; display: grid; gap: 12px; }
+    header {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .title-wrap h1 { font-size: 1.05rem; letter-spacing: 0.4px; }
+    .title-wrap p { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    button:hover { border-color: var(--cyan); }
+    button.active { background: #143652; border-color: var(--cyan); color: #bae6fd; }
+    button.danger { border-color: #7f1d1d; color: #fecaca; }
+
+    .alert-banner {
+      display: none;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid var(--red);
+      color: #fecaca;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+    .alert-banner.show { display: block; }
+
+    .grid-main {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 12px;
+    }
+    @media (max-width: 980px) { .grid-main { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    canvas {
+      width: 100%;
+      display: block;
+      border-radius: 8px;
+      background: #060a12;
+      border: 1px solid #16243d;
+    }
+    #simCanvas { height: 390px; }
+    #scopeCanvas { height: 185px; margin-top: 10px; }
+
+    .controls { display: grid; gap: 11px; }
+    .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .control-row {
+      background: var(--panel-2);
+      border: 1px solid #1a2b48;
+      border-radius: 8px;
+      padding: 9px 10px;
+    }
+    .control-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      margin-bottom: 5px;
+    }
+    .control-top span:last-child { color: var(--cyan); font-variant-numeric: tabular-nums; }
+    input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+
+    .telemetry {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .metric {
+      background: #080e1a;
+      border: 1px solid #192944;
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .metric .label { font-size: 0.7rem; color: var(--muted); }
+    .metric .val { font-size: 0.98rem; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    .shake { animation: shakeAnim 0.14s infinite; }
+    @keyframes shakeAnim {
+      0% { transform: translate(0, 0); }
+      25% { transform: translate(-2px, 1px); }
+      50% { transform: translate(2px, -1px); }
+      75% { transform: translate(-1px, -2px); }
+      100% { transform: translate(1px, 2px); }
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 15, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: min(760px, 100%);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: grid;
+      gap: 10px;
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; }
+    pre {
+      background: #050911;
+      border: 1px solid #1a2a46;
+      border-radius: 8px;
+      padding: 12px;
+      color: #a5f3fc;
+      font-size: 0.78rem;
+      overflow: auto;
+      max-height: 420px;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="appRoot">
+    <header>
+      <div class="title-wrap">
+        <h1>MECHATRONICS DIGITAL TWIN v2.0</h1>
+        <p>DC Motor → Interlocking Gearbox → Slider-Crank Piston (BEE + BME + Physics + C++ Mirror)</p>
+      </div>
+      <div class="actions">
+        <button id="soundBtn">SOUND FX: OFF</button>
+        <button id="pauseBtn">PAUSE</button>
+        <button id="cppBtn">&lt;/&gt; C++ MIRROR</button>
+        <button id="resetBtn" class="danger">RESET</button>
+      </div>
+    </header>
+
+    <div class="alert-banner" id="overloadBanner">
+      THERMAL OVERLOAD WARNING: I²R copper losses &amp; stall torque exceeded safe envelope! Lower voltage or load.
+    </div>
+
+    <div class="grid-main">
+      <div class="card">
+        <canvas id="simCanvas" width="900" height="390"></canvas>
+        <canvas id="scopeCanvas" width="900" height="185"></canvas>
+      </div>
+
+      <div class="card controls">
+        <div class="presets">
+          <button id="presetNormal" class="active">Normal Run</button>
+          <button id="presetSpeed">High Speed</button>
+          <button id="presetStall" class="danger">Motor Stall</button>
+        </div>
+
+        <div class="control-row">
+          <div class="control-top"><span>Supply Voltage (V)</span><span id="vVal">24.0 V</span></div>
+          <input id="voltage" type="range" min="0" max="60" step="0.5" value="24" />
+        </div>
+
+        <div class="control-row">
+          <div class="control-top"><span>Gear Ratio (N₂ / N₁)</span><span id="gVal">2.0 : 1</span></div>
+          <input id="gearRatio" type="range" min="1" max="5" step="0.25" value="2" />
+        </div>
+
+        <div class="control-row">
+          <div class="control-top"><span>Load Torque (τ_L)</span><span id="lVal">1.2 N·m</span></div>
+          <input id="loadTorque" type="range" min="0.2" max="12" step="0.2" value="1.2" />
+        </div>
+
+        <div class="control-row">
+          <div class="control-top"><span>Crank Radius (r)</span><span id="rVal">45 mm</span></div>
+          <input id="crankRadius" type="range" min="20" max="70" step="1" value="45" />
+        </div>
+
+        <div class="telemetry">
+          <div class="metric"><div class="label">Armature Current (I)</div><div class="val" id="mCurrent">0.00 A</div></div>
+          <div class="metric"><div class="label">Back-EMF (E_b)</div><div class="val" id="mEmf">0.00 V</div></div>
+          <div class="metric"><div class="label">Motor RPM</div><div class="val" id="mRpm">0</div></div>
+          <div class="metric"><div class="label">Piston Output Torque</div><div class="val" id="mTorque">0.00 N·m</div></div>
+          <div class="metric"><div class="label">Copper Heat Loss (I²R)</div><div class="val" id="mHeat">0.0 W</div></div>
+          <div class="metric"><div class="label">Thermal Temp</div><div class="val" id="mTemp">27 °C</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="cppModal">
+    <div class="modal">
+      <div class="modal-head">
+        <strong>C++ Simulation Mirror (Synced to Current Sliders)</strong>
+        <div style="display:flex;gap:8px;">
+          <button id="copyCppBtn">Copy Code</button>
+          <button id="closeCppBtn">Close</button>
+        </div>
+      </div>
+      <pre id="cppCode"></pre>
+    </div>
+  </div>
+
+  <script>
+    const simCanvas = document.getElementById("simCanvas");
+    const simCtx = simCanvas.getContext("2d");
+    const scopeCanvas = document.getElementById("scopeCanvas");
+    const scopeCtx = scopeCanvas.getContext("2d");
+
+    const ui = {
+      voltage: document.getElementById("voltage"),
+      gearRatio: document.getElementById("gearRatio"),
+      loadTorque: document.getElementById("loadTorque"),
+      crankRadius: document.getElementById("crankRadius"),
+      vVal: document.getElementById("vVal"),
+      gVal: document.getElementById("gVal"),
+      lVal: document.getElementById("lVal"),
+      rVal: document.getElementById("rVal"),
+      mCurrent: document.getElementById("mCurrent"),
+      mEmf: document.getElementById("mEmf"),
+      mRpm: document.getElementById("mRpm"),
+      mTorque: document.getElementById("mTorque"),
+      mHeat: document.getElementById("mHeat"),
+      mTemp: document.getElementById("mTemp"),
+      overloadBanner: document.getElementById("overloadBanner"),
+      appRoot: document.getElementById("appRoot"),
+      cppModal: document.getElementById("cppModal"),
+      cppCode: document.getElementById("cppCode")
+    };
+
+    const R_a = 1.2;      // Armature resistance (Ohm)
+    const K_e = 0.08;     // Back-EMF constant (V·s/rad)
+    const K_t = 0.08;     // Torque constant (N·m/A)
+    const J = 0.015;      // Rotor inertia
+    const b = 0.01;       // Viscous damping
+
+    let omega = 0;        // rad/s
+    let theta = 0;        // rotor angle
+    let tempC = 27;
+    let paused = false;
+    let audioCtx = null;
+    let osc = null;
+    let gainNode = null;
+    let soundOn = false;
+
+    const historyI = [];
+    const historyEmf = [];
+    const historyPiston = [];
+    const MAX_HIST = 220;
+
+    function setPreset(mode) {
+      ["presetNormal", "presetSpeed", "presetStall"].forEach(id =>
+        document.getElementById(id).classList.remove("active")
+      );
+      if (mode === "normal") {
+        ui.voltage.value = 24; ui.gearRatio.value = 2; ui.loadTorque.value = 1.2; ui.crankRadius.value = 45;
+        document.getElementById("presetNormal").classList.add("active");
+      } else if (mode === "speed") {
+        ui.voltage.value = 54; ui.gearRatio.value = 1.25; ui.loadTorque.value = 0.8; ui.crankRadius.value = 35;
+        document.getElementById("presetSpeed").classList.add("active");
+      } else if (mode === "stall") {
+        ui.voltage.value = 58; ui.gearRatio.value = 4.5; ui.loadTorque.value = 11.5; ui.crankRadius.value = 65;
+        document.getElementById("presetStall").classList.add("active");
+      }
+      updateCppMirror();
+    }
+
+    document.getElementById("presetNormal").onclick = () => setPreset("normal");
+    document.getElementById("presetSpeed").onclick = () => setPreset("speed");
+    document.getElementById("presetStall").onclick = () => setPreset("stall");
+
+    document.getElementById("resetBtn").onclick = () => {
+      omega = 0; theta = 0; tempC = 27;
+      setPreset("normal");
+    };
+
+    document.getElementById("pauseBtn").onclick = (e) => {
+      paused = !paused;
+      e.target.textContent = paused ? "RESUME" : "PAUSE";
+    };
+
+    document.getElementById("soundBtn").onclick = (e) => {
+      soundOn = !soundOn;
+      if (soundOn && !audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        osc = audioCtx.createOscillator();
+        gainNode = audioCtx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.value = 55;
+        gainNode.gain.value = 0.0001;
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        osc.start();
+      }
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+      e.target.textContent = soundOn ? "SOUND FX: ON" : "SOUND FX: OFF";
+      e.target.classList.toggle("active", soundOn);
+    };
+
+    document.getElementById("cppBtn").onclick = () => {
+      updateCppMirror();
+      ui.cppModal.classList.add("open");
+    };
+    document.getElementById("closeCppBtn").onclick = () => ui.cppModal.classList.remove("open");
+    document.getElementById("copyCppBtn").onclick = () => {
+      navigator.clipboard.writeText(ui.cppCode.textContent);
+    };
+
+    function updateCppMirror() {
+      const V = parseFloat(ui.voltage.value);
+      const G = parseFloat(ui.gearRatio.value);
+      const T = parseFloat(ui.loadTorque.value);
+      const R = parseFloat(ui.crankRadius.value);
+      ui.cppCode.textContent = `#include <iostream>
+#include <cmath>
+
+struct MechatronicsTwin {
+    double R_a = ${R_a}, K_e = ${K_e}, K_t = ${K_t};
+    double J = ${J}, b = ${b};
+    double omega = 0.0, theta = 0.0, tempC = 27.0;
+
+    void step(double V, double gearRatio, double loadTorque, double dt) {
+        double eb = K_e * omega;
+        double current = (V - eb) / R_a;
+        double tau_motor = K_t * current;
+        double tau_reflected = loadTorque / gearRatio;
+        double d_omega = (tau_motor - tau_reflected - b * omega) / J;
+        omega = std::max(0.0, omega + d_omega * dt);
+        theta += (omega / gearRatio) * dt;
+        double heatW = current * current * R_a;
+        tempC += (heatW * 0.08 - (tempC - 27.0) * 0.03) * dt;
+    }
+};
+
+int main() {
+    MechatronicsTwin sim;
+    for (int i = 0; i < 10; ++i) {
+        sim.step(${V.toFixed(1)}, ${G.toFixed(2)}, ${T.toFixed(1)}, 0.02);
+        std::cout << "t=" << i * 0.02 << "s  omega=" << sim.omega
+                  << " rad/s  T=" << sim.tempC << " C\\n";
+    }
+    return 0;
+}`;
+    }
+
+    function drawGear(ctx, cx, cy, radius, teeth, angle, color) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+      ctx.strokeStyle = color;
+      ctx.fillStyle = "rgba(56, 189, 248, 0.08)";
+      ctx.lineWidth = 2;
+
+      ctx.beginPath();
+      const toothDepth = Math.max(5, radius * 0.16);
+      for (let i = 0; i < teeth; i++) {
+        const a0 = (i / teeth) * Math.PI * 2;
+        const a1 = ((i + 0.35) / teeth) * Math.PI * 2;
+        const a2 = ((i + 0.5) / teeth) * Math.PI * 2;
+        const a3 = ((i + 0.85) / teeth) * Math.PI * 2;
+        const rIn = radius - toothDepth;
+        const rOut = radius + toothDepth * 0.4;
+        if (i === 0) ctx.moveTo(Math.cos(a0) * rIn, Math.sin(a0) * rIn);
+        ctx.lineTo(Math.cos(a1) * rIn, Math.sin(a1) * rIn);
+        ctx.lineTo(Math.cos(a1) * rOut, Math.sin(a1) * rOut);
+        ctx.lineTo(Math.cos(a2) * rOut, Math.sin(a2) * rOut);
+        ctx.lineTo(Math.cos(a3) * rIn, Math.sin(a3) * rIn);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.25, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function frame() {
+      const V = parseFloat(ui.voltage.value);
+      const G = parseFloat(ui.gearRatio.value);
+      const L = parseFloat(ui.loadTorque.value);
+      const Rmm = parseFloat(ui.crankRadius.value);
+
+      ui.vVal.textContent = `${V.toFixed(1)} V`;
+      ui.gVal.textContent = `${G.toFixed(2)} : 1`;
+      ui.lVal.textContent = `${L.toFixed(1)} N·m`;
+      ui.rVal.textContent = `${Rmm.toFixed(0)} mm`;
+
+      const dt = 0.016;
+      const eb = K_e * omega;
+      const current = (V - eb) / R_a;
+      const heatW = current * current * R_a;
+
+      if (!paused) {
+        const tauMotor = K_t * current;
+        const tauReflected = L / G;
+        const dOmega = (tauMotor - tauReflected - b * omega) / J;
+        omega = Math.max(0, omega + dOmega * dt);
+        theta += (omega / G) * dt;
+        tempC = Math.max(27, tempC + (heatW * 0.09 - (tempC - 27) * 0.035) * dt);
+      }
+
+      const rpm = (omega * 60) / (2 * Math.PI);
+      const pistonTorque = Math.min(250, (K_t * Math.abs(current)) * G);
+      const overloaded = tempC > 110 || (Math.abs(current) > 26 && rpm < 80);
+
+      ui.overloadBanner.classList.toggle("show", overloaded);
+      ui.appRoot.classList.toggle("shake", overloaded && !paused);
+
+      ui.mCurrent.textContent = `${current.toFixed(2)} A`;
+      ui.mEmf.textContent = `${eb.toFixed(2)} V`;
+      ui.mRpm.textContent = `${Math.round(rpm)}`;
+      ui.mTorque.textContent = `${pistonTorque.toFixed(2)} N·m`;
+      ui.mHeat.textContent = `${heatW.toFixed(1)} W`;
+      ui.mTemp.textContent = `${Math.round(tempC)} °C`;
+      ui.mTemp.style.color = tempC > 110 ? "var(--red)" : tempC > 75 ? "var(--amber)" : "var(--green)";
+
+      if (soundOn && gainNode && osc && audioCtx) {
+        const targetFreq = 45 + rpm * 0.14;
+        const targetGain = paused || V === 0 ? 0.0001 : Math.min(0.06, 0.008 + Math.abs(current) * 0.0018);
+        osc.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 0.05);
+        gainNode.gain.setTargetAtTime(targetGain, audioCtx.currentTime, 0.05);
+      }
+
+      historyI.push(current);
+      historyEmf.push(eb);
+      historyPiston.push(Math.cos(theta) * (Rmm / 45));
+      if (historyI.length > MAX_HIST) {
+        historyI.shift(); historyEmf.shift(); historyPiston.shift();
+      }
+
+      // Draw Main Canvas
+      simCtx.clearRect(0, 0, simCanvas.width, simCanvas.height);
+      simCtx.strokeStyle = "rgba(56, 189, 248, 0.07)";
+      for (let x = 0; x < simCanvas.width; x += 36) {
+        simCtx.beginPath(); simCtx.moveTo(x, 0); simCtx.lineTo(x, simCanvas.height); simCtx.stroke();
+      }
+      for (let y = 0; y < simCanvas.height; y += 36) {
+        simCtx.beginPath(); simCtx.moveTo(0, y); simCtx.lineTo(simCanvas.width, y); simCtx.stroke();
+      }
+
+      // 1. DC Motor
+      const heatGlow = Math.min(0.65, heatW / 650);
+      simCtx.fillStyle = `rgba(239, 68, 68, ${heatGlow * 0.45})`;
+      simCtx.strokeStyle = overloaded ? "#ef4444" : "#38bdf8";
+      simCtx.lineWidth = 2;
+      simCtx.fillRect(55, 110, 170, 170);
+      simCtx.strokeRect(55, 110, 170, 170);
+      simCtx.fillStyle = "#e6eefc";
+      simCtx.font = "12px monospace";
+      simCtx.fillText("DC MOTOR (BEE)", 70, 98);
+
+      // Rotor spokes
+      simCtx.save();
+      simCtx.translate(140, 195);
+      simCtx.rotate(theta * G);
+      simCtx.strokeStyle = "#f59e0b";
+      simCtx.lineWidth = 4;
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        simCtx.beginPath(); simCtx.moveTo(0, 0); simCtx.lineTo(Math.cos(a) * 52, Math.sin(a) * 52); simCtx.stroke();
+      }
+      simCtx.restore();
+
+      // 2. Gearbox
+      simCtx.fillStyle = "#e6eefc";
+      simCtx.fillText("GEARBOX (BME)", 335, 98);
+      drawGear(simCtx, 320, 195, 42, 10, theta * G, "#38bdf8");
+      drawGear(simCtx, 425, 195, 42 * Math.min(1.65, 0.8 + G * 0.16), 14, -theta, "#22c55e");
+
+      // 3. Slider-Crank Piston
+      const crankCx = 610;
+      const crankCy = 195;
+      const crankR = Rmm * 0.95;
+      const rodL = 135;
+      const pinX = crankCx + Math.cos(theta) * crankR;
+      const pinY = crankCy + Math.sin(theta) * crankR;
+      const dy = pinY - crankCy;
+      const pistonX = crankCx + Math.sqrt(Math.max(10, rodL * rodL - dy * dy));
+
+      simCtx.fillStyle = "#e6eefc";
+      simCtx.fillText("SLIDER-CRANK PISTON", 575, 98);
+      simCtx.strokeStyle = "#64748b";
+      simCtx.lineWidth = 2;
+      simCtx.beginPath(); simCtx.arc(crankCx, crankCy, crankR, 0, Math.PI * 2); simCtx.stroke();
+
+      // Connecting rod
+      simCtx.strokeStyle = "#f59e0b";
+      simCtx.lineWidth = 6;
+      simCtx.beginPath(); simCtx.moveTo(pinX, pinY); simCtx.lineTo(pistonX, crankCy); simCtx.stroke();
+
+      // Cylinder & Piston
+      simCtx.strokeStyle = "#94a3b8";
+      simCtx.lineWidth = 2;
+      simCtx.strokeRect(720, crankCy - 42, 130, 84);
+      simCtx.fillStyle = "#38bdf8";
+      simCtx.fillRect(pistonX - 18, crankCy - 30, 36, 60);
+
+      // Oscilloscope
+      scopeCtx.clearRect(0, 0, scopeCanvas.width, scopeCanvas.height);
+      scopeCtx.fillStyle = "#94a3b8";
+      scopeCtx.font = "11px monospace";
+      scopeCtx.fillText("LIVE TELEMETRY — Cyan: Current (A) | Amber: Back-EMF (V) | Green: Piston Phase", 12, 18);
+
+      const drawTrace = (arr, color, scale) => {
+        scopeCtx.strokeStyle = color;
+        scopeCtx.lineWidth = 1.8;
+        scopeCtx.beginPath();
+        arr.forEach((val, idx) => {
+          const x = (idx / MAX_HIST) * scopeCanvas.width;
+          const y = scopeCanvas.height * 0.62 - val * scale;
+          if (idx === 0) scopeCtx.moveTo(x, y);
+          else scopeCtx.lineTo(x, y);
+        });
+        scopeCtx.stroke();
+      };
+      drawTrace(historyI, "#38bdf8", 2.2);
+      drawTrace(historyEmf, "#f59e0b", 1.5);
+      drawTrace(historyPiston, "#22c55e", 42);
+
+      requestAnimationFrame(frame);
+    }
+
+    updateCppMirror();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
