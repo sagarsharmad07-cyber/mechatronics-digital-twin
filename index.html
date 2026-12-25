@@ -121,7 +121,7 @@
     .metric .label { font-size: 0.7rem; color: var(--muted); }
     .metric .val { font-size: 0.98rem; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
 
-    .shake { animation: shakeAnim 0.14s infinite; }
+    .shake { animation: none; }
     @keyframes shakeAnim {
       0% { transform: translate(0, 0); }
       25% { transform: translate(-2px, 1px); }
@@ -446,7 +446,7 @@ int main() {
       const overloaded = tempC > 135 || (Math.abs(current) > 42 && rpm < 40);
 
       ui.overloadBanner.classList.toggle("show", overloaded);
-      ui.appRoot.classList.toggle("shake", overloaded && !paused);
+      ui.appRoot.classList.remove("shake");
 
       ui.mCurrent.textContent = `${current.toFixed(2)} A`;
       ui.mEmf.textContent = `${eb.toFixed(2)} V`;
